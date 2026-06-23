@@ -1,0 +1,65 @@
+services:
+  app:
+    build:
+      context: ./docker/php
+      dockerfile: Dockerfile
+    container_name: rastreamento-app
+    working_dir: /var/www
+    environment:
+      SUPERVISOR_PHP_COMMAND: /usr/bin/php -d variables_order=EGPCS /var/www/artisan serve --host=0.0.0.0 --port=8080
+    volumes:
+      - ./src:/var/www
+    networks:
+      - rastreamento-net
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  nginx:
+    image: nginx:alpine
+    container_name: rastreamento-nginx
+    ports:
+      - "8081:80"
+    volumes:
+      - ./src:/var/www
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
+    networks:
+      - rastreamento-net
+    depends_on:
+      - app
+
+  db:
+    image: postgres:16-alpine
+    container_name: rastreamento-db
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: rastreamento
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: secret
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d rastreamento"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - rastreamento-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: rastreamento-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - rastreamento-net
+
+volumes:
+  pgdata:
+
+networks:
+  rastreamento-net:
+    driver: bridge
